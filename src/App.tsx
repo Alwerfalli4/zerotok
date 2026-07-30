@@ -11,22 +11,22 @@ import { toast } from 'sonner'
 import { Loader2, Zap } from 'lucide-react'
 
 function ProtectedApp() {
-  const { user, loading, logout } = useAuth()
+  const { user, loading } = useAuth()
 
   useEffect(() => {
-    if (!user) return
+    if (!user || !socket) return
     socket.on('connect', () => {})
     socket.on('disconnect', () => {})
-    socket.on('captcha:required', (data) => {
+    socket.on('captcha:required', () => {
       toast.warning('مطلوب حل الكابتشا!')
     })
-    socket.on('task:progress', (data) => {
+    socket.on('task:progress', (data: any) => {
       toast.success(`+${data.increment} | المجموع: ${data.accumulated}`, { duration: 2000 })
     })
-    socket.on('task:error', (data) => {
+    socket.on('task:error', (data: any) => {
       toast.error(`خطأ في المهمة: ${data.error}`)
     })
-    return () => { socket.off() }
+    return () => { socket?.off() }
   }, [user])
 
   if (loading) {

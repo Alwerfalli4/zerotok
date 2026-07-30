@@ -1,10 +1,7 @@
-import { io, Socket } from 'socket.io-client'
 import axios from 'axios'
+import { io as initIo, type Socket } from 'socket.io-client'
 
 const API_BASE = '/api'
-const socket: Socket = io({ transports: ['websocket', 'polling'] })
-
-export { socket }
 
 const api = axios.create({ baseURL: API_BASE })
 
@@ -15,6 +12,11 @@ api.interceptors.request.use((config) => {
   }
   return config
 })
+
+const socket: Socket | null = initIo({ transports: ['websocket', 'polling'], reconnection: true, reconnectionAttempts: 2 })
+socket.on('connect_error', () => {})
+
+export { socket }
 
 export const apiClient = {
   // Auth

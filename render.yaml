@@ -1,30 +1,29 @@
 services:
   - type: web
     name: zerotok
-    runtime: node
+    runtime: docker
     plan: free
-    buildCommand: npm install && npm run build
-    startCommand: npm start
+    dockerfilePath: ./Dockerfile
     healthCheckPath: /api/health
     autoDeploy: true
     envVars:
       - key: NODE_ENV
         value: production
       - key: PUPPETEER_EXECUTABLE_PATH
-        value: /usr/bin/chromium-browser
-      - key: PUPPETEER_NO_SANDBOX
+        value: /usr/bin/chromium
+      - key: PUPPETEER_SKIP_CHROMIUM_DOWNLOAD
         value: "true"
       - key: MONGODB_URI
         sync: false
       - key: JWT_SECRET
-        generateValue: true
+        value: zerotok_super_secret_jwt_key_change_in_production_2024
       - key: SESSION_SECRET
-        generateValue: true
+        value: zerotok_session_secret_2024
+      - key: CLIENT_URL
+        sync: false
       - key: GOOGLE_CLIENT_ID
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
       - key: GOOGLE_CALLBACK_URL
-        sync: false
-      - key: CLIENT_URL
         sync: false

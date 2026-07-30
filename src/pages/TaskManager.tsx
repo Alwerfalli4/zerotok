@@ -1,7 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Play, Square, Plus, Eye, Heart, Share2, Star, Repeat2, MessageCircle, Radio, Loader2, Globe, Zap, Clock, Timer } from 'lucide-react'
-import { apiClient } from '../lib/api'
-import { socket } from '../lib/api'
+import { apiClient, socket } from '../lib/api'
 import { formatNumber, timeAgo, cn } from '../lib/utils'
 import { toast } from 'sonner'
 
@@ -52,10 +51,12 @@ export function TaskManager() {
   useEffect(() => {
     fetchData()
     fetchCooldown()
-    socket.on('task:progress', () => fetchData())
-    socket.on('task:finished', () => { fetchData(); fetchCooldown() })
-    socket.on('task:created', () => fetchData())
-    socket.on('task:started', () => fetchData())
+    if (socket) {
+      socket.on('task:progress', () => fetchData())
+      socket.on('task:finished', () => { fetchData(); fetchCooldown() })
+      socket.on('task:created', () => fetchData())
+      socket.on('task:started', () => fetchData())
+    }
     const timer = setInterval(() => {
       setCooldown((prev) => {
         if (prev.inCooldown && prev.remaining > 0) {
@@ -67,7 +68,9 @@ export function TaskManager() {
       })
     }, 1000)
     return () => {
-      socket.off('task:progress'); socket.off('task:finished'); socket.off('task:created'); socket.off('task:started')
+      if (socket) {
+        socket.off('task:progress'); socket.off('task:finished'); socket.off('task:created'); socket.off('task:started')
+      }
       clearInterval(timer)
     }
   }, [])

@@ -1,8 +1,4 @@
 import axios from 'axios'
-import puppeteer from 'puppeteer-extra'
-import StealthPlugin from 'puppeteer-extra-plugin-stealth'
-
-puppeteer.use(StealthPlugin())
 
 const USER_AGENTS = [
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36',
@@ -44,59 +40,51 @@ export async function getVideoInfo(url) {
 export async function getVideoStats(url) {
   try {
     const cleanUrl = url.trim().split('?')[0]
-    const browser = await puppeteer.launch({
-      headless: 'new',
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
-      ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}),
+    
+    const res = await axios.get(cleanUrl, {
+      headers: {
+        'User-Agent': randomUA(),
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Accept': 'text/html,application/xhtml+xml',
+      },
+      timeout: 15000,
     })
 
-    const page = await browser.newPage()
-    await page.setUserAgent(randomUA())
-    await page.setExtraHTTPHeaders({
-      'Accept-Language': 'en-US,en;q=0.9',
-    })
+    const html = res.data
+    const stats = { likes: 0, comments: 0, shares: 0, views: 0, title: '', author: '' }
 
-    await page.goto(cleanUrl, { waitUntil: 'networkidle2', timeout: 30000 })
-    await page.waitForSelector('h1', { timeout: 10000 }).catch(() => {})
+    const scriptMatch = html.match(/<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/)
+    if (scriptMatch) {
+      try {
+        const jsonData = JSON.parse(scriptMatch[1])
+        const videoData = jsonData?.__DEFAULT_SCOPE__?.['webapp.video-detail']?.itemInfo?.itemStruct
+        if (videoData) {
+          stats.likes = videoData.stats?.diggCount || 0
+          stats.comments = videoData.stats?.commentCount || 0
+          stats.shares = videoData.stats?.shareCount || 0
+          stats.views = videoData.stats?.playCount || 0
+          stats.title = videoData.desc || ''
+          stats.author = videoData.author?.uniqueId || ''
+        }
+      } catch {}
+    }
 
-    await new Promise((r) => setTimeout(r, 2000))
+    if (stats.likes === 0) {
+      const likeMatch = html.match(/"diggCount"\s*:\s*(\d+)/)
+      const commentMatch = html.match(/"commentCount"\s*:\s*(\d+)/)
+      const shareMatch = html.match(/"shareCount"\s*:\s*(\d+)/)
+      const viewMatch = html.match(/"playCount"\s*:\s*(\d+)/)
+      const descMatch = html.match(/"desc"\s*:\s*"([^"]*)"/)
+      const authorMatch = html.match(/"uniqueId"\s*:\s*"([^"]*)"/)
 
-    const stats = await page.evaluate(() => {
-      const getText = (sel) => {
-        const el = document.querySelector(sel)
-        return el ? el.textContent.trim() : ''
-      }
+      if (likeMatch) stats.likes = parseInt(likeMatch[1])
+      if (commentMatch) stats.comments = parseInt(commentMatch[1])
+      if (shareMatch) stats.shares = parseInt(shareMatch[1])
+      if (viewMatch) stats.views = parseInt(viewMatch[1])
+      if (descMatch) stats.title = descMatch[1]
+      if (authorMatch) stats.author = authorMatch[1]
+    }
 
-      const getNumber = (text) => {
-        if (!text) return 0
-        const match = text.match(/[\d.]+/)
-        if (!match) return 0
-        const num = parseFloat(match[0])
-        if (text.includes('K')) return Math.round(num * 1000)
-        if (text.includes('M')) return Math.round(num * 1000000)
-        if (text.includes('B')) return Math.round(num * 1000000000)
-        return Math.round(num)
-      }
-
-      const likeEl = Array.from(document.querySelectorAll('[data-e2e="like-count"], [data-e2e="browse-like-count"]'))[0]
-      const commentEl = Array.from(document.querySelectorAll('[data-e2e="comment-count"], [data-e2e="browse-comment-count"]'))[0]
-      const shareEl = Array.from(document.querySelectorAll('[data-e2e="share-count"], [data-e2e="browse-share-count"]'))[0]
-      const viewEl = Array.from(document.querySelectorAll('[data-e2e="video-views"], [data-e2e="browse-video-views"]'))[0]
-
-      const titleEl = document.querySelector('h1')
-      const authorEl = document.querySelector('[data-e2e="video-author-uniqueid"], a[href*="/@"]')
-
-      return {
-        likes: getNumber(likeEl?.textContent || ''),
-        comments: getNumber(commentEl?.textContent || ''),
-        shares: getNumber(shareEl?.textContent || ''),
-        views: getNumber(viewEl?.textContent || ''),
-        title: titleEl?.textContent?.trim() || '',
-        author: authorEl?.textContent?.trim() || '',
-      }
-    })
-
-    await browser.close()
     return { success: true, ...stats }
   } catch (err) {
     return {
@@ -110,65 +98,75 @@ export async function getComments(url, options = {}) {
   const { search = '', limit = 50 } = options
   try {
     const cleanUrl = url.trim().split('?')[0]
-    const browser = await puppeteer.launch({
-      headless: 'new',
-      args: ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'],
-      ...(process.env.PUPPETEER_EXECUTABLE_PATH ? { executablePath: process.env.PUPPETEER_EXECUTABLE_PATH } : {}),
+    
+    const videoIdMatch = cleanUrl.match(/\/video\/(\d+)/)
+    if (!videoIdMatch) {
+      return { success: false, error: 'لم يتم العثور على معرف الفيديو في الرابط' }
+    }
+    const videoId = videoIdMatch[1]
+
+    const pageRes = await axios.get(cleanUrl, {
+      headers: {
+        'User-Agent': randomUA(),
+        'Accept': 'text/html,application/xhtml+xml',
+        'Accept-Language': 'en-US,en;q=0.9',
+      },
+      timeout: 15000,
+      maxRedirects: 5,
     })
 
-    const page = await browser.newPage()
-    await page.setUserAgent(randomUA())
-    await page.setExtraHTTPHeaders({ 'Accept-Language': 'en-US,en;q=0.9' })
+    const setCookies = pageRes.headers['set-cookie'] || []
+    const cookieStr = setCookies.map(c => c.split(';')[0]).join('; ')
 
-    await page.goto(cleanUrl, { waitUntil: 'networkidle2', timeout: 30000 })
-    await new Promise((r) => setTimeout(r, 3000))
+    const commentsApiUrl = `https://www.tiktok.com/api/comment/list/?aweme_id=${videoId}&cursor=0&count=50&aid=1988`
+    const res = await axios.get(commentsApiUrl, {
+      headers: {
+        'User-Agent': randomUA(),
+        'Accept': 'application/json, text/plain, */*',
+        'Referer': cleanUrl,
+        'Accept-Language': 'en-US,en;q=0.9',
+        'Cookie': cookieStr,
+      },
+      timeout: 15000,
+    })
 
-    const commentSection = await page.$('[data-e2e="comment-list"], [data-e2e="browse-comment-list"]')
-    if (commentSection) {
-      for (let i = 0; i < 5; i++) {
-        await page.evaluate(() => {
-          const el = document.querySelector('[data-e2e="comment-list"], [data-e2e="browse-comment-list"]')
-          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'end' })
-        })
-        await new Promise((r) => setTimeout(r, 1500))
+    const comments = []
+    const rawComments = res.data?.comments || []
+    rawComments.forEach((c, idx) => {
+      comments.push({
+        id: c.cid || `comment_${idx}`,
+        text: c.text || '',
+        author: c.user?.unique_id || c.user?.nickname || '',
+        likes: String(c.digg_count || 0),
+        avatar: c.user?.avatar_thumb?.url_list?.[0] || c.user?.avatar_medium?.url_list?.[0] || '',
+      })
+    })
+
+    if (comments.length === 0 && rawComments.length === 0) {
+      const html = typeof pageRes.data === 'string' ? pageRes.data : ''
+      const scriptMatch = html.match(/<script[^>]*id="__UNIVERSAL_DATA_FOR_REHYDRATION__"[^>]*>([\s\S]*?)<\/script>/)
+      if (scriptMatch) {
+        try {
+          const jsonData = JSON.parse(scriptMatch[1])
+          const videoData = jsonData?.__DEFAULT_SCOPE__?.['webapp.video-detail']?.itemInfo?.itemStruct
+          if (videoData?.desc) {
+            comments.push({
+              id: 'video_desc',
+              text: videoData.desc,
+              author: videoData.author?.uniqueId || '',
+              likes: '0',
+              avatar: '',
+            })
+          }
+        } catch {}
       }
     }
-
-    const comments = await page.evaluate(() => {
-      const commentEls = document.querySelectorAll('[data-e2e="comment-item"], [data-e2e="browse-comment-item"]')
-      const results = []
-
-      commentEls.forEach((el, idx) => {
-        const textEl = el.querySelector('[data-e2e="comment-level-1"] p, [data-e2e="comment-text"]')
-        const authorEl = el.querySelector('[data-e2e="comment-user-uniqueid"], [data-e2e="comment-username"]')
-        const likeEl = el.querySelector('[data-e2e="comment-like-count"]')
-        const avatarEl = el.querySelector('img')
-
-        const text = textEl?.textContent?.trim() || ''
-        const author = authorEl?.textContent?.trim() || ''
-        const likes = likeEl?.textContent?.trim() || '0'
-
-        if (text) {
-          results.push({
-            id: `comment_${idx}`,
-            text,
-            author,
-            likes,
-            avatar: avatarEl?.src || '',
-          })
-        }
-      })
-
-      return results
-    })
-
-    await browser.close()
 
     let filtered = comments
     if (search) {
       const q = search.toLowerCase()
       filtered = comments.filter((c) =>
-        c.text.toLowerCase().includes(q) || c.author.toLowerCase().includes(q)
+        c.text?.toLowerCase().includes(q) || c.author?.toLowerCase().includes(q)
       )
     }
 

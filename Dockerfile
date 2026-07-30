@@ -17,6 +17,13 @@ RUN apt-get update && apt-get install -y \
     libpango-1.0-0 \
     libcairo2 \
     libatspi2.0-0 \
+    libglib2.0-0 \
+    libdbus-1-3 \
+    libatk1.0-0 \
+    libx11-6 \
+    libxext6 \
+    libxfixes3 \
+    libxcb1 \
     --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
@@ -32,8 +39,6 @@ RUN npm install --production=false
 COPY . .
 RUN npm run build
 
-RUN ls -la dist/
-
-EXPOSE 3001
+EXPOSE $PORT
 
 CMD ["node", "server/index.js"]

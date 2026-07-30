@@ -1,6 +1,7 @@
 import { LayoutDashboard, ListTodo, Globe, KeyRound, ScrollText, Settings as SettingsIcon, Zap, Wifi, WifiOff, LogOut, User as UserIcon } from 'lucide-react'
 import { cn } from '../lib/utils'
-import type { Page } from '../App'
+
+type Page = 'dashboard' | 'tasks' | 'proxies' | 'sessions' | 'logs' | 'settings'
 
 interface SidebarProps {
   currentPage: Page

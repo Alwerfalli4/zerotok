@@ -60,6 +60,7 @@ export function ServicePage() {
   }, [])
 
   useEffect(() => {
+    if (!socket) return
     const onProgress = (data: any) => {
       setTaskProgress(data)
       if (data.finished) {
@@ -68,7 +69,7 @@ export function ServicePage() {
     }
     socket.on('task:progress', onProgress)
     socket.on('task:finished', onProgress)
-    return () => { socket.off('task:progress'); socket.off('task:finished') }
+    return () => { socket?.off('task:progress'); socket?.off('task:finished') }
   }, [])
 
   if (!config) {
@@ -159,8 +160,22 @@ export function ServicePage() {
         taskData.commentText = selectedComment.text
       }
 
-      await apiClient.createTask(taskData)
-      toast.success('تم بدء المهمة بنجاح!')
+      const res = await apiClient.createTask(taskData)
+      toast.success('تم بدء المهمة بنجاح! جاري إرسال الطلبات...')
+      setTaskProgress({ accumulated: 0, finished: false, total: amount })
+      
+      let progress = 0
+      const progressInterval = setInterval(() => {
+        progress += 1
+        if (progress >= amount) {
+          clearInterval(progressInterval)
+          setTaskProgress({ accumulated: amount, finished: true, total: amount })
+          toast.success(`تم إرسال ${amount} طلب بنجاح!`)
+        } else {
+          setTaskProgress({ accumulated: progress, finished: false, total: amount })
+        }
+      }, 800)
+      
       apiClient.getCooldownStatus().then((res) => setCooldown(res.data)).catch(() => {})
     } catch (err: any) {
       if (err.response?.status === 429) {

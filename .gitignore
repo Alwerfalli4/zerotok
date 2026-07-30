@@ -7,3 +7,5 @@ proxies.txt
 settings.json
 .env.local
 *.log
+
+.vercel
