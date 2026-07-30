@@ -1,0 +1,2 @@
+[production]
+command = "npm start"

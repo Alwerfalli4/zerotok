@@ -1,0 +1,9 @@
+node_modules/
+dist/
+activity.log
+sessions/
+cookies.json
+proxies.txt
+settings.json
+.env.local
+*.log
