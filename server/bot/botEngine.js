@@ -95,22 +95,24 @@ export class BotEngine {
     const page = await this.browser.newPage()
     if (userAgent) await page.setUserAgent(userAgent)
     await page.setViewport({ width: 1280, height: 800 })
-    await page.setDefaultTimeout(60000)
+    await page.setDefaultTimeout(120000)
     return page
   }
 
-  async bypassCloudflare(page, maxRetries = 3) {
+  async bypassCloudflare(page, maxRetries = 5) {
     for (let i = 0; i < maxRetries; i++) {
       try {
-        await page.waitForFunction(() => !document.querySelector('#challenge-running'), { timeout: 30000 })
-        await this.delay(2000)
+        await page.waitForFunction(() => !document.querySelector('#challenge-running') && !document.querySelector('#challenge-form'), { timeout: 60000 })
+        await this.delay(3000)
         const title = await page.title()
-        if (!title.toLowerCase().includes('just a moment') && !title.toLowerCase().includes('cloudflare')) {
+        const url = page.url()
+        if (!title.toLowerCase().includes('just a moment') && !title.toLowerCase().includes('cloudflare') && !title.toLowerCase().includes('attention required')) {
+          this.logger.success(`Cloudflare bypassed on attempt ${i + 1}`)
           return true
         }
       } catch {
         this.logger.warn(`Cloudflare bypass attempt ${i + 1}/${maxRetries} failed`)
-        await this.delay(5000)
+        await this.delay(8000)
       }
     }
     return false
@@ -172,8 +174,17 @@ export class BotEngine {
   }
 
   async navigateTo(page, url) {
-    await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 60000 })
-    await this.delay(2000)
+    try {
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 })
+    } catch (err) {
+      this.logger.warn(`Navigation to ${url} failed: ${err.message}`)
+      try {
+        await page.goto(url, { waitUntil: 'networkidle2', timeout: 120000 })
+      } catch (err2) {
+        this.logger.warn(`Second navigation attempt failed: ${err2.message}`)
+      }
+    }
+    await this.delay(3000)
   }
 
   async delay(ms) {
